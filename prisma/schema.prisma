@@ -1,0 +1,248 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================
+// ENUM DEFINITIONS
+// ============================================================
+
+enum BookingStatus {
+  PENDING
+  RESERVED
+  ACTIVE
+  COMPLETED
+  CANCELLED
+  EXPIRED
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  REFUNDED
+}
+
+enum PaymentMethod {
+  QRIS
+  DANA
+}
+
+enum SlotStatus {
+  AVAILABLE
+  OCCUPIED
+  RESERVED
+  MAINTENANCE
+}
+
+enum VehicleType {
+  SEDAN
+  SUV
+  MPV
+  HATCHBACK
+  MOTORCYCLE
+  TRUCK
+}
+
+// ============================================================
+// USER
+// ============================================================
+
+model User {
+  id              String    @id @default(uuid())
+  name            String
+  email           String    @unique
+  password        String
+  phone           String?
+  birthdate       String?
+  profilePhoto    String?
+  refreshToken    String?   @db.Text
+  isActive        Boolean   @default(true)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  vehicles        Vehicle[]
+  bookings        Booking[]
+  notifications   Notification[]
+
+  @@map("users")
+}
+
+// ============================================================
+// VEHICLE
+// ============================================================
+
+model Vehicle {
+  id          String      @id @default(uuid())
+  userId      String
+  name        String
+  plateNumber String
+  type        VehicleType @default(MPV)
+  isActive    Boolean     @default(true)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bookings    Booking[]
+
+  @@map("vehicles")
+}
+
+// ============================================================
+// PARKING LOCATION
+// ============================================================
+
+model ParkingLocation {
+  id              String    @id @default(uuid())
+  name            String
+  address         String    @db.Text
+  city            String    @default("Semarang")
+  latitude        Float?
+  longitude       Float?
+  phone           String?
+  image           String?
+  rating          Float     @default(0)
+  pricePerHour    Int       @default(10000)
+  openTime        String    @default("10:00")
+  closeTime       String    @default("22:00")
+  totalSlots      Int       @default(0)
+  availableSlots  Int       @default(0)
+  isActive        Boolean   @default(true)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  floors          ParkingFloor[]
+
+  @@map("parking_locations")
+}
+
+// ============================================================
+// PARKING FLOOR
+// ============================================================
+
+model ParkingFloor {
+  id                String    @id @default(uuid())
+  parkingLocationId String
+  floorName         String
+  floorNumber       Int
+  totalSlots        Int       @default(0)
+  availableSlots    Int       @default(0)
+  isActive          Boolean   @default(true)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  parkingLocation   ParkingLocation @relation(fields: [parkingLocationId], references: [id], onDelete: Cascade)
+  slots             ParkingSlot[]
+
+  @@map("parking_floors")
+}
+
+// ============================================================
+// PARKING SLOT
+// ============================================================
+
+model ParkingSlot {
+  id             String     @id @default(uuid())
+  floorId        String
+  slotCode       String
+  status         SlotStatus @default(AVAILABLE)
+  pillarNumber   String?
+  walkDistance   String?
+  isActive       Boolean    @default(true)
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  floor          ParkingFloor @relation(fields: [floorId], references: [id], onDelete: Cascade)
+  bookings       Booking[]
+
+  @@unique([floorId, slotCode])
+  @@map("parking_slots")
+}
+
+// ============================================================
+// BOOKING
+// ============================================================
+
+model Booking {
+  id              String        @id @default(uuid())
+  bookingCode     String        @unique
+  userId          String
+  vehicleId       String
+  slotId          String
+  status          BookingStatus @default(PENDING)
+  arrivalTime     DateTime
+  departureTime   DateTime
+  durationHours   Int
+  totalAmount     Int
+  qrCodeData      String?       @db.Text
+  notes           String?       @db.Text
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  vehicle         Vehicle       @relation(fields: [vehicleId], references: [id])
+  slot            ParkingSlot   @relation(fields: [slotId], references: [id])
+  payment         Payment?
+  statusHistory   BookingStatusHistory[]
+
+  @@map("bookings")
+}
+
+// ============================================================
+// PAYMENT
+// ============================================================
+
+model Payment {
+  id              String        @id @default(uuid())
+  bookingId       String        @unique
+  amount          Int
+  method          PaymentMethod @default(QRIS)
+  status          PaymentStatus @default(PENDING)
+  transactionId   String?       @unique
+  paidAt          DateTime?
+  failedReason    String?       @db.Text
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  booking         Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@map("payments")
+}
+
+// ============================================================
+// BOOKING STATUS HISTORY
+// ============================================================
+
+model BookingStatusHistory {
+  id          String        @id @default(uuid())
+  bookingId   String
+  status      BookingStatus
+  note        String?       @db.Text
+  changedAt   DateTime      @default(now())
+
+  booking     Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@map("booking_status_history")
+}
+
+// ============================================================
+// NOTIFICATION
+// ============================================================
+
+model Notification {
+  id          String    @id @default(uuid())
+  userId      String
+  title       String
+  message     String    @db.Text
+  isRead      Boolean   @default(false)
+  type        String    @default("info")
+  createdAt   DateTime  @default(now())
+
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notifications")
+}
